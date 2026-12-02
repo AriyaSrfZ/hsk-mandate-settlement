@@ -52,7 +52,7 @@ Track 2 flow with fail-closed checks at each step:
 ## Run
 
 ```bash
-npm test   # 17 tests
+npm test   # 20 tests
 npm run demo
 ```
 
@@ -67,6 +67,10 @@ Requires Node.js >= 18. No dependencies.
 - `src/agent.mjs` — end-to-end agent payment orchestration.
 - `src/receipts.mjs`, `src/ledger.mjs`, `src/hash.mjs` — hash-chained
   settlement receipts and JSONL ledger export.
+- `src/signature.mjs` — local Ed25519 mandate-hash proof; tampering and
+  wrong-key verification fail closed. This is a local proof, not a wallet
+  signature or HSP evidence.
+- `EVIDENCE_MATRIX.md` — claim-by-claim evidence status.
 - `src/demo.mjs` — runnable end-to-end demo.
 - `test/` — `node:test` suites for mandate settlement and the agent flow.
 - `examples/payment-terms.json` — synthetic receiver terms for the demo.
