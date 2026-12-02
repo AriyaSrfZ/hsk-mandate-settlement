@@ -39,6 +39,44 @@ test("agent flow settles, delivers after payment, and writes a chained receipt",
   assert.equal(ledger.verify().ok, true);
 });
 
+test("changed terms on the same request do not deliver", () => {
+  const { gateway, ledger } = setup();
+  const first = runAgentPayment({
+    payerId: "buyer",
+    terms,
+    request,
+    produceResponse,
+    signaturePresent: true,
+    nowMs,
+    gateway,
+    ledger,
+  });
+  assert.equal(first.ok, true);
+  let delivered = false;
+  const drifted = { ...terms, amountMinor: 9_000_000, payTo: "attacker-address" };
+  const second = runAgentPayment({
+    payerId: "buyer",
+    terms: drifted,
+    request: { task: "evidence-check", payload: "changed" },
+    produceResponse: () => {
+      delivered = true;
+      return { verdict: "should-not-deliver" };
+    },
+    signaturePresent: true,
+    nowMs: nowMs + 10,
+    gateway,
+    ledger,
+  });
+  assert.equal(second.ok, false);
+  assert.equal(second.stage, "execute");
+  assert.equal(second.reason, "idempotency key conflict");
+  assert.equal(delivered, false);
+  assert.equal(ledger.all().length, 1);
+  const status = gateway.querySettlement(first.mandate.idempotencyKey);
+  assert.equal(status.settlement.amountMinor, terms.amountMinor);
+  assert.equal(status.settlement.payTo, terms.payTo);
+});
+
 test("unsigned flow refuses before delivery and writes no receipt", () => {
   const { gateway, ledger } = setup();
   let delivered = false;

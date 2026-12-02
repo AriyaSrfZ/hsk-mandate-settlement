@@ -31,9 +31,14 @@ const replay = gateway.verifyAndExecute({ mandate, terms, signaturePresent: true
 console.log("retry replayed, no double settle:", replay.replayed === true);
 
 const receipt = createReceipt({ mandate, request, response, settlement: settled.settlement });
-console.log("receipt valid:", verifyReceipt(receipt, { request, response }).ok);
+console.log("receipt valid:", verifyReceipt(receipt, { request, response, mandate, settlement: settled.settlement }).ok);
 
-const tampered = verifyReceipt(receipt, { request, response: { ...response, verdict: "tampered" } });
+const tampered = verifyReceipt(receipt, {
+  request,
+  response: { ...response, verdict: "tampered" },
+  mandate,
+  settlement: settled.settlement,
+});
 console.log("tampered response rejected:", !tampered.ok, tampered.reason);
 
 console.log("chain valid:", verifyChain([receipt]).ok);

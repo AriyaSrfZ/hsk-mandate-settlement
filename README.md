@@ -11,10 +11,10 @@ The skeleton implements the local half of that flow with fail-closed checks:
 - Receiver terms validation (exact integer minor-unit amount, payTo, asset, request id).
 - Payment Mandate creation binding payer, terms hash, exact amount, expiry, and an idempotency key; payer spend-cap refusal.
 - Mandate checks: hash integrity, terms/amount/payTo match, expiry. Any drift fails closed.
-- Mock Gateway verify/execute: refuses unsigned execution, settles once per idempotency key, replays retries without double-settling. Transaction ids are `mock-…` prefixed.
-- Quote step: locks the mandate amount exactly and expires; executing against an expired or mismatched quote fails closed. A settlement status query lets the receiving agent confirm settlement independently.
-- Agent orchestration (`src/agent.mjs`): terms → mandate → quote → execute → delivery → receipt, with delivery produced only after settlement; any refusal stops before delivery and writes no receipt.
-- Hash-chained settlement receipts binding mandate, request, response, and settlement id; tampered responses fail verification. The receipt ledger (`src/ledger.mjs`) chains appends and exports JSONL.
+- Mock Gateway verify/execute: refuses unsigned execution. The idempotency key is recomputed from payer and request id, so a rewritten key cannot settle again. The same mandate replays without double-settling. A different mandate that reuses the key is an idempotency conflict and is not a success. Transaction ids are `mock-…` prefixed.
+- Quote step: locks the mandate amount exactly and expires; executing against an expired or mismatched quote fails closed. A quote is still optional on the mock execute path. A settlement status query lets the receiving agent confirm settlement independently.
+- Agent orchestration (`src/agent.mjs`): terms → mandate → quote → execute → delivery → receipt, with delivery produced only after settlement; any refusal, including an idempotency conflict, stops before delivery and writes no receipt.
+- Hash-chained settlement receipts binding mandate, request, response, tx id, idempotency key, and the settlement's mandate hash, amount, payTo, and asset. Pairing a receipt with another mandate's settlement, or swapping the idempotency key, fails verification. Tampered responses fail verification. The canonical hash rejects non-finite numbers so NaN cannot stand in for null. The receipt ledger (`src/ledger.mjs`) chains appends and exports JSONL.
 
 ## Honest boundaries
 
@@ -25,7 +25,7 @@ The skeleton implements the local half of that flow with fail-closed checks:
 ## Run
 
 ```bash
-npm test   # 11 tests
+npm test   # 17 tests
 npm run demo
 ```
 
