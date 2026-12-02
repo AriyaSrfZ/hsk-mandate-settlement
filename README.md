@@ -18,21 +18,26 @@ Track 2 flow with fail-closed checks at each step:
 - Payment Mandate creation binding payer, terms hash, exact amount,
   expiry, and an idempotency key; a payer spend cap refuses over-cap
   mandates before any signature step.
-- Mandate checks: hash integrity, terms/amount/payTo match, expiry. Any
-  drift fails closed.
+- Mandate checks: hash integrity, terms/request-id/amount/payTo/asset
+  match, idempotency key recomputed from payer and request id, expiry.
+  Any drift fails closed.
 - Gateway verify/execute: refuses unsigned execution, settles once per
-  idempotency key, and replays retries without double-settling. A
-  settlement status query lets the receiving agent confirm settlement
-  independently.
-- A quote step locks the mandate amount exactly and expires; executing
-  against an expired or mismatched quote fails closed.
+  idempotency key, and replays same-mandate retries without
+  double-settling; a different mandate reusing the key is an idempotency
+  conflict, not a success. A settlement status query lets the receiving
+  agent confirm settlement independently.
+- A quote step locks the mandate amount, payTo, and asset exactly and
+  expires; executing against an expired or mismatched quote fails closed.
 - Agent orchestration (`src/agent.mjs`): terms → mandate → quote →
   execute → delivery → receipt, with delivery produced only after
   settlement; any refusal stops before delivery and writes no receipt.
 - Hash-chained settlement receipts binding mandate hash, request hash,
-  response hash, and settlement id; changing one byte of the delivered
-  response breaks verification. The receipt ledger (`src/ledger.mjs`)
-  chains appends and exports JSONL.
+  response hash, settlement id, idempotency key, and the settlement's
+  mandate hash, amount, payTo, and asset; pairing a receipt with another
+  mandate's settlement fails verification, and changing one byte of the
+  delivered response breaks verification. The canonical hash rejects
+  non-finite numbers. The receipt ledger (`src/ledger.mjs`) chains
+  appends and exports JSONL.
 
 ## Honest boundaries
 
@@ -47,7 +52,7 @@ Track 2 flow with fail-closed checks at each step:
 ## Run
 
 ```bash
-npm test   # 11 tests
+npm test   # 17 tests
 npm run demo
 ```
 
