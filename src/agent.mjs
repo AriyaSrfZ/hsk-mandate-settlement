@@ -9,8 +9,8 @@ import { createMandate } from "./mandate.mjs";
 // refusal — spend cap, unsigned mandate, expired quote, terms drift —
 // stops the flow before delivery and writes no receipt.
 //
-// `signaturePresent` stands in for the wallet signature step, which is a
-// gated manual step in real integration; this module never signs.
+// `signaturePresent` stands in for the wallet signature step, which is
+// performed by the wallet in real integration; this module never signs.
 export function runAgentPayment({
   payerId,
   terms,

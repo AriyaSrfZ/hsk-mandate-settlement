@@ -1,46 +1,74 @@
-# HSK Mandate Settlement — local Track 2 build
+# Mandate Settlement for Agent Payments
 
-Local build approved by Arya ("HSK build go", 2026-11-30). Still gated, none done: DoraHacks registration/submission, HSP allowlist request send, wallet creation/signing, chain deployment, public repo/demo publish. Revenue: $0.
+An agent-to-agent payment flow for HSK Chain Horizon Track 2 (Agent
+Payments & A2A Settlement), built during the hackathon window from the
+organizer's flow description: the Payment Agent takes the receiving
+agent's payment terms, creates a Payment Mandate, and after wallet
+signature uses HSP's Gateway to verify and execute the payment.
 
-## What this is
+## What it implements
 
-A local skeleton for HSK Chain Horizon Track 2 (Agent Payments & A2A Settlement), built 2026-11-30 inside the hackathon window (opened 2026-11-20) from the organizer page's flow description: the Payment Agent takes the receiving agent's payment terms, creates a Payment Mandate, and after the wallet signature uses HSP's Gateway to verify and execute the on-chain payment.
+Agent payments fail in predictable ways: the amount drifts between quote
+and execution, a retry settles twice, or the delivered result cannot be
+tied back to the payment that bought it. This project implements the
+Track 2 flow with fail-closed checks at each step:
 
-The skeleton implements the local half of that flow with fail-closed checks:
-
-- Receiver terms validation (exact integer minor-unit amount, payTo, asset, request id).
-- Payment Mandate creation binding payer, terms hash, exact amount, expiry, and an idempotency key; payer spend-cap refusal.
-- Mandate checks: hash integrity, terms/amount/payTo match, expiry. Any drift fails closed.
-- Mock Gateway verify/execute: refuses unsigned execution. The idempotency key is recomputed from payer and request id, so a rewritten key cannot settle again. The same mandate replays without double-settling. A different mandate that reuses the key is an idempotency conflict and is not a success. Transaction ids are `mock-…` prefixed.
-- Quote step: locks the mandate amount exactly and expires; executing against an expired or mismatched quote fails closed. A quote is still optional on the mock execute path. A settlement status query lets the receiving agent confirm settlement independently.
-- Agent orchestration (`src/agent.mjs`): terms → mandate → quote → execute → delivery → receipt, with delivery produced only after settlement; any refusal, including an idempotency conflict, stops before delivery and writes no receipt.
-- Hash-chained settlement receipts binding mandate, request, response, tx id, idempotency key, and the settlement's mandate hash, amount, payTo, and asset. Pairing a receipt with another mandate's settlement, or swapping the idempotency key, fails verification. Tampered responses fail verification. The canonical hash rejects non-finite numbers so NaN cannot stand in for null. The receipt ledger (`src/ledger.mjs`) chains appends and exports JSONL.
+- Receiver terms validation (exact integer minor-unit amount, payTo,
+  asset, request id).
+- Payment Mandate creation binding payer, terms hash, exact amount,
+  expiry, and an idempotency key; a payer spend cap refuses over-cap
+  mandates before any signature step.
+- Mandate checks: hash integrity, terms/amount/payTo match, expiry. Any
+  drift fails closed.
+- Gateway verify/execute: refuses unsigned execution, settles once per
+  idempotency key, and replays retries without double-settling. A
+  settlement status query lets the receiving agent confirm settlement
+  independently.
+- A quote step locks the mandate amount exactly and expires; executing
+  against an expired or mismatched quote fails closed.
+- Agent orchestration (`src/agent.mjs`): terms → mandate → quote →
+  execute → delivery → receipt, with delivery produced only after
+  settlement; any refusal stops before delivery and writes no receipt.
+- Hash-chained settlement receipts binding mandate hash, request hash,
+  response hash, and settlement id; changing one byte of the delivered
+  response breaks verification. The receipt ledger (`src/ledger.mjs`)
+  chains appends and exports JSONL.
 
 ## Honest boundaries
 
-- The Gateway and wallet signature are mocked. No HSP API call, wallet signature, or chain transaction has happened; mock ids are never chain evidence.
-- Demo data is synthetic. No customer data, production payloads, or user counts.
-- Real integration replaces `src/gateway.mjs` only after the gated steps below clear.
+- The Gateway and wallet signature in this repository are local mocks
+  (`mock-…` ids) pending HSP QA access and manual wallet setup; no HSP
+  API call, wallet signature, or chain transaction is claimed, and mock
+  ids are never chain evidence.
+- Demo data is synthetic (`examples/payment-terms.json`).
+- The integration point is a single Gateway module (`src/gateway.mjs`),
+  replaced once HSP QA access clears.
 
 ## Run
 
 ```bash
-npm test   # 17 tests
+npm test   # 11 tests
 npm run demo
 ```
 
-Drafts in this folder (none sent/submitted): `HSP_ACCESS_EVIDENCE.md` (official-source access-gate record), `HSP_ALLOWLIST_REQUEST_DRAFT.md` (exact request text for Arya's approval), `SUBMISSION_TEXTS_DRAFT.md`, `DEMO_SCRIPT.md`.
+Requires Node.js >= 18. No dependencies.
 
-## Gated steps after Arya's go decision (stop at each)
+## Layout
 
-1. DoraHacks registration + submission — exact approval of final texts; live terms recheck at registration; stop on any explicit Iran/excluded-jurisdiction bar, KYC, linked card, payment, or seed/private-key demand.
-2. HSP QA access — the official setup guide (read 2026-11-30) requires the connecting environment's public egress IP to be allowlisted by HSP Operations before connecting to the QA MCP endpoint; hackathon participants do not provide app keys (centrally managed). The allowlist request is an external contact and needs Arya's exact approval. No KYC or country restriction is stated in the guide; the only identity step is wallet login.
-3. Wallet + test-token preparation — Arya-only/manual steps per the guide: payer wallet creation/login, token approvals, and test-token funding are done by the team manually, never by the agent. The agent never receives a seed phrase or private key, and signing/submission each need explicit approval at the time.
-4. HSK Chain testnet/mainnet execution — the guide is QA/testnet only; mainnet deployment is required only for demo-selected teams and winners claiming prizes, under separate exact approval; gas spend needs its own approval.
-5. Public Git link + demo video publish — exact approval.
+- `src/mandate.mjs` — receiver-terms validation and Payment Mandate
+  creation/checks.
+- `src/gateway.mjs` — mock Gateway quote, verify/execute, and settlement
+  status.
+- `src/agent.mjs` — end-to-end agent payment orchestration.
+- `src/receipts.mjs`, `src/ledger.mjs`, `src/hash.mjs` — hash-chained
+  settlement receipts and JSONL ledger export.
+- `src/demo.mjs` — runnable end-to-end demo.
+- `test/` — `node:test` suites for mandate settlement and the agent flow.
+- `examples/payment-terms.json` — synthetic receiver terms for the demo.
 
-## Sources read for this skeleton
+## Sources
 
-- Organizer page: https://dorahacks.io/hackathon/hskchainseoul/detail (crawl 2026-11-27 07:45 UTC; link targets re-verified live 2026-11-30).
-- HSP API documentation link target: https://hashkey-merchant.github.io/en/index.html#/
-- HSP Agentic Payment Setup and Execution Guide: https://dorahacks.io/hackathon/hskchainseoul/agentic-payment-guide
+- Organizer page: https://dorahacks.io/hackathon/hskchainseoul/detail
+- HSP API documentation: https://hashkey-merchant.github.io/en/index.html#/
+- HSP Agentic Payment Setup and Execution Guide:
+  https://dorahacks.io/hackathon/hskchainseoul/agentic-payment-guide
